@@ -43,6 +43,25 @@ function RegisterSheet({ close }) {
   </>
 }
 
+function PinSheet({ profile, close }) {
+  const { setProfile } = useStore()
+  const [pin, setPin] = useState('')
+  const ref = useRef(null)
+  useEffect(() => { setTimeout(() => ref.current?.focus(), 250) }, [])
+  const go = () => {
+    if (pin !== profile.pass) { useUI.getState().toast(t('Wrong password')); return }
+    setProfile(slugify(profile.name), profile.name)
+    close()
+  }
+  return <>
+    <h3>{t('Password for {0}', profile.name)}</h3>
+    <input ref={ref} className="input" type="password" placeholder={t('Password')} value={pin}
+      onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
+    <div style={{ height: 12 }} />
+    <Button variant="primary" onClick={go}>{t('Enter')}</Button>
+  </>
+}
+
 export default function Login() {
   const { setUser, pullState, setGuest, setProfile } = useStore()
   const signIn = async () => {
@@ -56,21 +75,27 @@ export default function Login() {
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center' }
 
   // Profiles build: shared device, no backend — pick a name from public/profiles.json.
-  // Each name gets its own local storage slot (see useStore.js), no password involved.
+  // Each name gets its own local storage slot (see useStore.js). An optional "pass" per
+  // profile gates entry behind a password — it ships in the public bundle like everything
+  // else on a static site, so it only stops an honest mis-click, not a determined snoop.
   if (PROFILES) {
-    const [names, setNames] = useState(null)
+    const [profiles, setProfiles] = useState(null)
     useEffect(() => {
-      fetch(`${import.meta.env.BASE_URL}profiles.json`).then(r => r.json()).then(setNames).catch(() => setNames([]))
+      fetch(`${import.meta.env.BASE_URL}profiles.json`).then(r => r.json()).then(setProfiles).catch(() => setProfiles([]))
     }, [])
+    const enter = p => {
+      if (p.pass) useUI.getState().openSheet(close => <PinSheet profile={p} close={close} />)
+      else setProfile(slugify(p.name), p.name)
+    }
     return (
       <div className="narrow" style={wrap}>
         {head}
         <div className="muted" style={{ marginBottom: 30 }}>{t('Who’s training?')}</div>
-        {names === null ? null : names.length === 0 ? (
+        {profiles === null ? null : profiles.length === 0 ? (
           <div className="card small muted">{t('No profiles configured — edit public/profiles.json.')}</div>
-        ) : names.map(n => (
-          <div key={n} style={{ marginBottom: 10 }}>
-            <Button variant="primary" icon="person" onClick={() => setProfile(slugify(n), n)}>{n}</Button>
+        ) : profiles.map(p => (
+          <div key={p.name} style={{ marginBottom: 10 }}>
+            <Button variant="primary" icon="person" onClick={() => enter(p)}>{p.name}</Button>
           </div>
         ))}
         <div className="dim small" style={{ marginTop: 26, lineHeight: 1.5 }}>{t('Each name keeps its own plan, workouts & body weight, in this browser only.')}</div>
