@@ -1,4 +1,5 @@
 [
-  { "name": "Pabels", "pass": "12345678" },
-  { "name": "Esther", "pass": "12345678" }
+  { "name": "Pabels", "pass": "12345678%" },
+  { "name": "Esther", "pass": "12345678" },
+  { "name": "Invitado", "pass": "12345678" }
 ]
