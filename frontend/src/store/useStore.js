@@ -4,8 +4,17 @@ import { localTZ } from '../lib/format.js'
 import { registerCustom } from '../lib/exercises.js'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
 import { MOBILE, nativeLoad, nativeSave, syncReminder } from '../lib/mobile.js'
+import { PROFILES } from '../lib/profiles.js'
 
 const KEY = 'gym_state_v1'
+const PROFILE_KEY = 'gym_profile'
+// Profiles build: each name gets its own namespaced slot, so several people can share one
+// device/browser without mixing data. Falls back to the shared key until a profile is picked.
+const activeKey = () => {
+  if (!PROFILES) return KEY
+  const p = localStorage.getItem(PROFILE_KEY)
+  return p ? `${KEY}:${p}` : KEY
+}
 export const DEF = {
   unit: 'kg', restSec: 90, sound: true, keepAwake: true, lang: 'en',
   theme: 'dark', accent: 'lime', body: 'male', targetW: null,
@@ -21,7 +30,7 @@ const clone = o => JSON.parse(JSON.stringify(o))
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(activeKey())
     if (raw) return Object.assign(clone(DEF), JSON.parse(raw))
   } catch (e) { /* ignore */ }
   return clone(DEF)
@@ -43,7 +52,7 @@ export const useStore = create((set, get) => {
   const persist = (S, push = true) => {
     S._ts = Date.now()
     registerCustom(S.customEx)
-    localStorage.setItem(KEY, JSON.stringify(S))
+    localStorage.setItem(activeKey(), JSON.stringify(S))
     set({ S })
     if (MOBILE) nativePersist()
     if (push && get().user) {
@@ -75,7 +84,7 @@ export const useStore = create((set, get) => {
     get().setUser(null)
     localStorage.removeItem('gym_guest')
     localStorage.removeItem('gym_dirty')
-    localStorage.removeItem(KEY)
+    localStorage.removeItem(activeKey())
     persist(clone(DEF), false)
   }
 
@@ -92,8 +101,20 @@ export const useStore = create((set, get) => {
     },
     replaceState(S, push = false) { persist(clone(S), push) },
 
-    isGuest: () => localStorage.getItem('gym_guest') === '1',
+    // Profiles build: "signed in" means a name has been picked, not a passkey/guest flag.
+    isGuest: () => PROFILES ? !!localStorage.getItem(PROFILE_KEY) : localStorage.getItem('gym_guest') === '1',
     setGuest(v) { if (v) localStorage.setItem('gym_guest', '1'); else localStorage.removeItem('gym_guest'); set({}) },
+
+    activeProfile: () => localStorage.getItem(PROFILE_KEY),
+    activeProfileName: () => localStorage.getItem(PROFILE_KEY + '_name'),
+    // Switch to (or out of, with id=null) a named profile — loads that name's own saved state.
+    setProfile(id, name) {
+      if (id) { localStorage.setItem(PROFILE_KEY, id); localStorage.setItem(PROFILE_KEY + '_name', name || id) }
+      else { localStorage.removeItem(PROFILE_KEY); localStorage.removeItem(PROFILE_KEY + '_name') }
+      const S = loadState()
+      registerCustom(S.customEx)
+      set({ S })
+    },
 
     setUser(u) {
       if (u) { localStorage.setItem('gym_user', JSON.stringify(u)); localStorage.removeItem('gym_guest') }
@@ -162,6 +183,9 @@ export const useStore = create((set, get) => {
         set({ ready: true })
         return
       }
+      // Profiles build (GitHub Pages, shared device): no backend either — the picked name's
+      // state was already loaded by setProfile/loadState; just let the UI render.
+      if (PROFILES) { set({ ready: true }); return }
       // Demo build (GitHub Pages): no backend at all — seed once, stay in guest mode.
       if (DEMO) {
         if (!localStorage.getItem(DEMO_SEEDED)) {
