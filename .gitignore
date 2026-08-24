@@ -1,0 +1,18 @@
+# secrets & per-instance config
+.env
+
+# user data — passkeys, session secret, per-user state (never commit this)
+data/*
+
+# exercise media — downloaded by the `media` service, not source
+media/img/*
+media/gif/*
+
+# build artifacts / deps
+node_modules/
+frontend/dist/
+frontend/android/app/build/
+frontend/ios/App/build/
+
+# OS cruft
+.DS_Store
